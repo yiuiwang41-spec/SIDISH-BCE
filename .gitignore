@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.npz
+*.npy
+*.h5ad
+*.pt
+*.log
+data/
+labels/
+run/
+out/
+.env
+
+bulk_runs/

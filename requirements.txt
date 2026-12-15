@@ -1,0 +1,16 @@
+# Python 3.11 or 3.12. Install a matching PyTorch build for your device.
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.14.1
+scikit-learn==1.5.2
+torch==2.6.0
+shap==0.46.0
+anndata==0.11.1
+scanpy==1.10.4
+igraph==0.11.8
+leidenalg==0.10.2
+numba==0.60.0
+matplotlib==3.9.2
+
+lightgbm==4.6.0
+xgboost==2.1.4
