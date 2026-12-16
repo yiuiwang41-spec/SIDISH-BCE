@@ -1,5 +1,7 @@
 # 单卡 SCAN-B 验证
-在仓库根目录执行 `sbatch submit_s209_bundle.sh`。依赖已有 sidish 环境、HIST 下 BRCA_SIDISH_BCE_v2/config_SCANB_20261215.json 与历史权重、数据，BRCA_seed209_baseline_report 和 BRCA_seed209_tree_benchmarks 原始预测及其锁。运行目录按作业 ID 新建。脚本生成所有完整配置并核对历史预测摘要。保留模型在集群，报告包排除模型和原始临床数组，包含患者预测，仅供内部使用。
+按 README 完成数据准备后，在根目录运行 `sbatch submit_s209_bundle.sh`。不需要课题组的旧工程或预先训练的模型。使用当前激活的 Python 环境。作业会创建独立输出目录，先运行 scripts/reference209.py，在 inputs/reference/run 下生成七分支 seed 209 结果，在 inputs/linear 和 inputs/trees 下生成 Bulk 基线。锁定 54 份预测后才开始扩展实验。
+
+重跑扩展分析时，可通过 `SIDISH_REFERENCE_DIR` 指向同一数据、划分和代码版本生成的 inputs 目录。需保留 reference/config.json、reference/run/artifacts、pretrain.json、三组 out 目录和 trees/comparison_prediction_lock.json。脚本检查数据、折和预测哈希。使用原始运行目录，汇总压缩包不含权重。不要为不同模型或数据手动拼接该目录。
 
 - A0 Main 复用旧模型，A1 加供体条件，A2 再降低 KL。A1/A2 均含输入和隐藏 LN，free bits 0.1。旧权重为 0，跨配置比较不能单独归因于供体。B1/B2 分别为 legacy 和 mu_ln，后缀 1/2 指旧双 LN 和 A2。C1/C2 预先指定 legacy，改变学习率、衰减与冻结范围，不能拆成单因素解释。
 - S0–S3 生成年龄融合的独立内折预测。每个内训练集再留 20% 早停，未看内验证标签。二层固定 L2 C=1。年龄为共同变量，受体和 Ki67 仅限探索，未证明均为术前资料。SVC 用原始间隔排序，训练内折分数校准概率。

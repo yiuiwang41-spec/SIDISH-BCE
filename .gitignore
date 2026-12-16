@@ -13,3 +13,9 @@ out/
 
 bulk_runs/
 run_v21_s209_*
+
+config.local.json
+.venv/
+string/
+config.quick.json
+quick_run/

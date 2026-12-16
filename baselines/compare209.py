@@ -19,7 +19,7 @@ def load(folder,v=None,prefix=''):
             z.model=prefix+v+'/'+z.model
         blocks.append(z)
     pred.append(pd.concat(blocks))
-for sub in ['baseline_report','tree_benchmarks']:load(hist/('BRCA_seed209_'+sub)/'out')
+for sub in ['linear','trees']:load(hist/sub/'out')
 load(root/'base')
 for v in orig['branches']:load(prior/'out',v)
 for name,c in plans.items():

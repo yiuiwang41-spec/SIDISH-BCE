@@ -87,7 +87,7 @@ def baseline(f):
         sub=[(a[u],a[v]) for u,v in StratifiedKFold(5,shuffle=True,random_state=209).split(a,y[a])]
         C,_,_=tune(x,sub,[.001,.01,.1,1])
         stack[b]=pred(x,a,b,C)
-    old=pd.read_table(Path(os.environ['HIST'])/'BRCA_seed209_baseline_report/out'/f"{f['tag']}.tsv")
+    old=pd.read_table(Path(os.environ['HIST'])/'linear/out'/f"{f['tag']}.tsv")
     stack[te]=old[old.model=='Bulk_Ridge'].set_index('id').loc[ids[te]].logit
     rows.append(frame(f,'Clinical+Bulk_Ridge',pred(np.c_[clin[:,0],stack],tr,te)))
     pd.concat(rows).to_csv(root/'base'/f"{f['tag']}.tsv",sep='\t',index=False)
