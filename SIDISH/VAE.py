@@ -1,3 +1,4 @@
+from .settings import parse_variant
 from pathlib import Path
 import numpy as np, pandas as pd, torch
 from scipy.sparse import load_npz
@@ -42,7 +43,7 @@ def train(net, x, d, w, v, seed, stage, smoke, cfg):
     seed_all(seed + 1000 * stage)
     opt = optimizer(net,cfg,stage)
     n = 2 if smoke else cfg["feedback_epochs" if stage else "phase1_epochs"]
-    top = 0.2 if v == "LowKL" else 1.0
+    top = 0.2 if parse_variant(v)["low_kl"] else 1.0
     net.train()
     for e in range(1, n + 1):
         # 前 50 轮线性升权，反馈阶段固定终值。
@@ -123,10 +124,10 @@ def initialize(checkpoint, v, n_genes, device="cpu", *, genes=None, donor_order=
     if donor_order is not None and "donor_order" in obj and list(donor_order) != obj["donor_order"]:
         raise ValueError("Checkpoint donor order mismatch")
     n_donors = len(obj["donor_order"]) if "donor_order" in obj else 0
-    if architecture == "Donor" and "donor_order" not in obj:
+    if parse_variant(architecture)["conditional"] and "donor_order" not in obj:
         # Legacy Donor checkpoints encode the number of donor columns in the decoder width.
         n_donors = state["decoder.0.weight"].shape[1] - 16
-    if architecture == "Donor" and n_donors <= 0:
+    if parse_variant(architecture)["conditional"] and n_donors <= 0:
         raise ValueError("Donor checkpoint has no donor columns")
     net = VAE(n_genes,n_donors,architecture,obj.get("vae_dropout",0.1),obj.get("free_bits",0.0))
     net.load_state_dict(state,strict=True)

@@ -7,8 +7,9 @@ def read(filename):
 
 cohorts=("SCAN","TCGA","MET")
 models=["Train_Prevalence","Bulk_Ridge","Bulk_PCA32_Ridge","Bulk_RandomForest","Bulk_XGBoost","Bulk_LightGBM"]
-models += [name+"/Feedback" for name in ("Main","LN","InputLN","InputLN_LN","Main_BulkBN","Donor","LowKL")]
+
 rows={(x["cohort"],x["model"]):x for x in read("metrics.tsv")}
+models=sorted(set(m for c,m in rows if all((k,m) in rows for k in cohorts)))
 lines=["# Bulk 机器学习基线与 SIDISH seed 209","",
        "同一 2,146 基因面板、患者和锁定外折。内折选参，外部采用冻结训练模型。METABRIC 为跨芯片压力测试。ROC-AUC 区间为同患者分层 bootstrap 95% CI。","",
        "| 模型 | SCAN-B 折外 | TCGA 外部 | METABRIC 外部 |",

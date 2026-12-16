@@ -9,7 +9,16 @@ import numpy as np
 import pandas as pd
 import torch
 
-DEFAULTS = dict(head_style="upstream", vae_dropout=0.1, head_dropout=0.2,
+def parse_variant(variant):
+    parts=variant.split("_")
+    names=dict(entry="InputLN",ln="LN",conditional="Donor",low_kl="LowKL",bulk_bn="BulkBN")
+    if (set(parts)-set(names.values())-{"Main"} or len(set(parts))!=len(parts)
+        or ("BulkBN" in parts and not variant.endswith("_BulkBN"))
+        or ("Main" in parts and variant not in ("Main","Main_BulkBN"))):
+        raise ValueError(variant)
+    return {key:value in parts for key,value in names.items()}
+
+DEFAULTS = dict(freeze_mode="none",run_frozen=False,save_cycle_vae=False,head_style="upstream", vae_dropout=0.1, head_dropout=0.2,
                 free_bits=0., p1_optimizer="AdamW", p1_lr=1e-4,
                 p1_weight_decay=.01, p1_decay_policy="all", fb_optimizer="Adam",
                 fb_lr=1e-4, fb_weight_decay=0., fb_decay_policy="none",
@@ -28,7 +37,9 @@ def config():
         value = os.environ.get("SIDISH_"+key.upper(), cfg.get(key, default))
         cfg[key] = str((path.parent / Path(value).expanduser()).resolve()) if value else None
     cfg["device"] = os.environ.get("SIDISH_DEVICE", cfg["device"])
-    assert cfg["head_style"] in {"legacy", "upstream"}
+    assert cfg["head_style"] in {"legacy", "upstream","mu_ln"}
+    assert cfg["freeze_mode"] in {"none","all","first_layer"}
+    for arm in cfg["branches"]:parse_variant(arm)
     assert cfg["branches"] and len(set(cfg["branches"])) == len(cfg["branches"])
     assert cfg["seeds"] and len(set(cfg["seeds"])) == len(cfg["seeds"])
     for key in ("vae_dropout","head_dropout"):
@@ -37,7 +48,7 @@ def config():
     return cfg
 
 def base(variant):
-    return "Main" if variant == "Main_BulkBN" else variant
+    return variant.removesuffix("_BulkBN")
 
 def device(cfg):
     selected = cfg["device"]

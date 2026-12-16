@@ -1,0 +1,23 @@
+{
+  "seeds": [
+    209
+  ],
+  "max_workers": 9,
+  "vram_per_worker_gb": 6,
+  "fold_stride": 1,
+  "branches": [
+    "InputLN_LN"
+  ],
+  "head_style": "legacy",
+  "head_lr": 5e-05,
+  "options": [
+    [
+      "none",
+      0.05
+    ],
+    [
+      "first_layer",
+      0.01
+    ]
+  ]
+}

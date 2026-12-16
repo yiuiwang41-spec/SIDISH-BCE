@@ -43,7 +43,8 @@ def main():
                 files[str(filename)]=hashlib.sha256(filename.read_bytes()).hexdigest()
                 d=pd.read_table(filename,dtype={'id':str})
                 models={'Transfer','Feedback','W1_matched'}
-                if v!='Main_BulkBN':models.add('RandomInit')
+                if not v.endswith('_BulkBN'):models.add('RandomInit')
+                if cfg.get('run_frozen'):models.add('Frozen')
                 assert set(d.model)==models and set(d.seed)=={s} and set(d.variant)=={v} and set(d.fold)=={tag}
                 assert d.probability.between(0,1).all() and np.isfinite(d.logit).all()
                 for m,h in d.groupby('model'):

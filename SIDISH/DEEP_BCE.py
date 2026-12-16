@@ -89,11 +89,11 @@ def sc_view(h, x, return_view=False):
 def fit(enc, x, y, seed, cfg, valid=None, epochs=None):
     assert (epochs is None) != (valid is None)
     seed_all(seed)
-    net = DeepBCE(enc, False, cfg["head_style"], cfg["head_dropout"]).to(x.device)
+    net = DeepBCE(enc, False, cfg["head_style"], cfg["head_dropout"],cfg.get("freeze_mode","none")).to(x.device)
     # AdamW 只对矩阵做解耦权重衰减，偏置和归一化参数豁免。
     groups = [
         dict(
-            params=[p for p in net.parameters() if (p.ndim > 1) == dec],
+            params=[p for p in net.parameters() if p.requires_grad and (p.ndim > 1) == dec],
             weight_decay=cfg["decay"] if dec else 0.0,
         )
         for dec in (True, False)
@@ -121,7 +121,7 @@ def fit(enc, x, y, seed, cfg, valid=None, epochs=None):
             loss = (crit(net(x[j]), y[j]) * weight[j]).mean()
             loss.backward()
             if e == 1:
-                assert all(p.grad is not None for p in net.encoder.parameters())
+                assert all(p.grad is not None for p in net.encoder.parameters() if p.requires_grad)
             opt.step()
             avg += loss.detach() * len(j)
         if e % cfg["check_every"] and e != limit:

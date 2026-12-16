@@ -138,7 +138,7 @@ if __name__ == "__main__":
     torch.set_num_threads(2)
     kl_test()
     with tempfile.TemporaryDirectory(prefix="sidish_v2_") as temp:
-        path = Path(temp)
+        path = Path(temp).resolve()
         fixture(path)
         with patch.dict(os.environ,{"SIDISH_CONFIG":str(path/"config.json"),
                                      "SIDISH_OUTPUT_DIR":str(path/"redirected"),
@@ -158,3 +158,36 @@ if __name__ == "__main__":
             assert term["head_style"] == "legacy" and term["free_bits"] == .1
             print("PASS free_bits=.1 P1 and feedback smoke, legacy head")
     print("PASS ALL CPU VALIDATION")
+
+def test_combo():
+    from SIDISH.settings import parse_variant,base
+    from SIDISH.DEEP_BCE_ARCHITECTURE import DeepBCE
+    for v in ARMS:
+        f=parse_variant(v)
+        assert list(f.values())==[v in ('InputLN','InputLN_LN'),v in ('LN','InputLN_LN'),v=='Donor',v=='LowKL',v=='Main_BulkBN']
+    v='InputLN_LN_Donor_LowKL'
+    assert all(parse_variant(v+'_BulkBN').values()) and base(v+'_BulkBN')==v
+    for arch in ['Main',v]:
+        enc=Network(28,3,arch).encoder
+        for mode in ['first_layer','all']:
+            h=DeepBCE(enc,style='mu_ln',freeze_mode=mode).train()
+            saved={k:p.clone() for k,p in h.encoder.named_buffers()}
+            h(torch.rand(20,28)).sum().backward()
+            assert all(p.grad is None for l in h.fixed for p in l.parameters())
+            assert all(torch.equal(saved[k],p) for k,p in h.encoder.named_buffers() if mode=='all' or k.startswith('0.1.'))
+            assert h.encoder[1].weight.requires_grad==(mode!='all')
+    with tempfile.TemporaryDirectory() as tmp:
+        path=Path(tmp)
+        fixture(path)
+        spec=json.loads((path/'config.json').read_text())
+        spec.update(branches=[v],run_frozen=True,save_cycle_vae=True,head_style='mu_ln',freeze_mode='first_layer',stack_oof=True)
+        (path/'config.json').write_text(json.dumps(spec))
+        with patch.dict(os.environ,{'SIDISH_CONFIG':str(path/'config.json'),'SIDISH_DEVICE':'cpu','SMOKE':'1'}):
+            cfg=config()
+            initialize(cfg,True)
+            app.run(v,209,[2],True)
+            out=root(cfg,True)
+            assert 'Frozen' in set(pd.read_table(out/f'out/{v}_209_external.tsv').model)
+            assert 1 in torch.load(out/f'artifacts/{v}_209/external_cycles.pt',weights_only=True)
+    print('PASS COMBO')
+if __name__=='__main__':test_combo()

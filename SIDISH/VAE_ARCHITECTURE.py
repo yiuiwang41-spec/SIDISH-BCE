@@ -1,3 +1,4 @@
+from .settings import parse_variant
 """原始 UMI 是生成目标；编码器接收 log1p(UMI)，非 CP10K。"""
 
 import torch
@@ -46,10 +47,10 @@ def zinb(counts, log_mu, theta, gate):
 class VAE(nn.Module):
     def __init__(self, g, donors, variant, dropout=0.1, free_bits=0.0):
         super().__init__()
-        ln = variant in ("LN", "InputLN_LN")
-        self.encoder = Encoder(g, ln, variant in ("InputLN", "InputLN_LN"), dropout)
+        ln = parse_variant(variant)["ln"]
+        self.encoder = Encoder(g, ln, parse_variant(variant)["entry"], dropout)
         self.free_bits = free_bits
-        self.conditional = variant == "Donor"
+        self.conditional = parse_variant(variant)["conditional"]
         self.decoder = layers(
             [16 + (donors if self.conditional else 0), 64, 256, 512], ln, dropout
         )

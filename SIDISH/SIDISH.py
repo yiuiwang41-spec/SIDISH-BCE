@@ -1,3 +1,4 @@
+from .settings import parse_variant
 """SCAN-B 队列。每折的患者模型、BN 统计和反馈均独立。"""
 
 from pathlib import Path
@@ -74,12 +75,13 @@ def run(v, s, subset, smoke=False):
         summary = []
         # 第 1–5 部分只用外层训练集，最后第 0 部分按选好的轮数重拟合。
         for part in [*range(1,len(fold["parts"])),0]:
+            if not part and cfg.get("oof_only"):break
             a, t = map(np.asarray, fold["parts"][part])
             assert not set(a) & set(t) and set(y[a]) == {0, 1}
             if part:
                 assert set(a) | set(t) == set(otr)
             checkpoint = folder / f"{tag}_{part}.json"
-            if part and checkpoint.exists() and not smoke:
+            if part and not cfg.get("stack_oof") and checkpoint.exists() and not smoke:
                 obj = json.loads(checkpoint.read_text())
                 assert obj["fingerprint"] == fingerprint
                 inners.append(obj)
@@ -87,6 +89,12 @@ def run(v, s, subset, smoke=False):
             xx = b[a]
             yy = y[a]
             valid = (b[t], y[t]) if part else None
+            # 二层融合不能用已被早停看过的患者。仅在对应内训练子集再划出早停集。
+            if part and cfg.get("stack_oof"):
+                from sklearn.model_selection import train_test_split
+                u,r=train_test_split(a,test_size=.2,random_state=s,stratify=y[a])
+                assert not set(t)&set(u.tolist()+r.tolist())
+                xx,yy,valid=b[u],y[u],(b[r],y[r])
             net = deepcopy(init)
             w = torch.ones_like(x)
             rec = dict(
@@ -113,7 +121,7 @@ def run(v, s, subset, smoke=False):
                             src = r["terminal"]
                         picks.append([src, r["heads"][src]["epoch"]])
                     ep = int(np.median([e for _, e in picks]))
-                h, trace = fit(enc, xx, yy, s, cfg, valid, ep)
+                h, trace = fit(enc, xx, yy, s, dict(cfg,freeze_mode="all") if name=="Frozen" else cfg, valid, ep)
                 if not part:
                     trace["from_inner"] = picks
                 rec["heads"][name] = trace
@@ -129,9 +137,12 @@ def run(v, s, subset, smoke=False):
                 states[name] = {n: p.cpu().clone() for n, p in h.state_dict().items()}
 
             seed_all(s)
-            if v != "Main_BulkBN":
+            if not parse_variant(v)["bulk_bn"]:
                 rand = VAE.model(x,d,branch,cfg)
                 retain("RandomInit", train("RandomInit", rand.encoder))
+            if cfg.get("run_frozen"):
+                retain("Frozen",train("Frozen",net.encoder))
+            cycle_states={}
             h = train("Transfer", net.encoder)
             retain("Transfer", h)
             terminal = "Transfer"
@@ -140,7 +151,7 @@ def run(v, s, subset, smoke=False):
             for i in range(1, cfg["max_updates"] + 1):
                 raw, corrected, monitor = sc_view(h, sc)
                 # 只有 Main_BulkBN 故意使用患者 BN 缓冲给细胞打分。
-                signal = raw if v == "Main_BulkBN" else corrected
+                signal = raw if parse_variant(v)["bulk_bn"] else corrected
                 hr, diag = threshold(signal, family)
                 family = diag["family"]
                 step = dict(
@@ -159,6 +170,9 @@ def run(v, s, subset, smoke=False):
                 dose = i
                 terminal = f"Feedback{i}"
                 h = train(terminal, net.encoder)
+                if not part and cfg.get("save_cycle_vae"):
+                    cycle_states[i]={k:p.detach().cpu().clone() for k,p in net.state_dict().items()}
+                    step["test_logit"]=(infer(h,b[t])+logit(float(yy.mean()))).tolist()
                 step["reason"] = (
                     "below_5pct"
                     if change["relative_change"] < cfg["change_limit"]
@@ -166,12 +180,15 @@ def run(v, s, subset, smoke=False):
                 )
                 if step["reason"] != "continue":
                     break
+            if part and cfg.get("stack_oof"):
+                rec["oof"]={"index":t.tolist(),"score":(infer(h,b[t])+logit(float(yy.mean()))).tolist()}
             rec.update(dose=dose, terminal=terminal)
             if smoke:
                 assert dose > 0
             if part:
                 inners.append(rec)
             else:
+                if cfg.get("save_cycle_vae"):atomic(folder/f"{tag}_cycles.pt",cycle_states)
                 retain("Feedback", h)
                 h_feedback = h
                 # 等剂量、同种子、同细胞顺序，只将 W 固定为 1。
@@ -203,7 +220,7 @@ def run(v, s, subset, smoke=False):
                         patient=states,
                         vae=net.state_dict(),
                         dose=dose,
-                        smoke_cell_logits=sc_view(h_feedback, sc)[int(v != "Main_BulkBN")].tolist() if smoke else None,
+                        smoke_cell_logits=sc_view(h_feedback, sc)[int(not parse_variant(v)["bulk_bn"])].tolist() if smoke else None,
                     ),
                 )
                 for m, z in pred.items():
@@ -235,6 +252,7 @@ def run(v, s, subset, smoke=False):
                 round(time.time() - start, 1),
                 flush=True,
             )
+        if cfg.get("oof_only"):continue
         dest = out_dir / f"{key}_{tag}.tsv"
         pd.concat(summary).to_csv(dest.with_suffix(".tmp"), sep="\t", index=False)
         dest.with_suffix(".tmp").replace(dest)
@@ -299,6 +317,6 @@ def reload(
         genes,
         obs,
         obj["family"] if head == "Feedback" else None,
-        v == "Main_BulkBN",
+        parse_variant(v)["bulk_bn"],
     )
     return net.to(x.device).eval(), analysis

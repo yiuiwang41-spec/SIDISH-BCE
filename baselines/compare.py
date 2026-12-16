@@ -7,7 +7,10 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score, average_precision_score, brier_score_loss
 
-import argparse
+import argparse, sys, runpy
+if sys.argv[1:]==["--bundle"]:
+    runpy.run_path(str(Path(__file__).with_name("compare209.py")))
+    raise SystemExit
 from SIDISH.settings import bulk_input, config
 
 parser = argparse.ArgumentParser()
